@@ -104,23 +104,23 @@ namespace HotelTests.Features
 #line 8
     await testRunner.GivenAsync("I open the hotel site", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-                global::Reqnroll.Table table4 = new global::Reqnroll.Table(new string[] {
+                global::Reqnroll.Table table5 = new global::Reqnroll.Table(new string[] {
                             "name",
                             "Jane Doe"});
-                table4.AddRow(new string[] {
+                table5.AddRow(new string[] {
                             "e-mail",
                             "jane.doe@example.com"});
-                table4.AddRow(new string[] {
+                table5.AddRow(new string[] {
                             "phone",
                             "01234567890"});
-                table4.AddRow(new string[] {
+                table5.AddRow(new string[] {
                             "subject",
                             "BDD enquiry"});
-                table4.AddRow(new string[] {
+                table5.AddRow(new string[] {
                             "message",
                             "This is a test enquiry from the BDD suite, at least twenty chars."});
 #line 9
-    await testRunner.WhenAsync("I send a message:", ((string)(null)), table4, "When ");
+    await testRunner.WhenAsync("I send a message:", ((string)(null)), table5, "When ");
 #line hidden
 #line 15
     await testRunner.ThenAsync("I see \"Thanks for getting in touch Jane Doe!\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
@@ -155,18 +155,18 @@ namespace HotelTests.Features
 #line 20
     await testRunner.WhenAsync("I submit the contact form empty", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-                global::Reqnroll.Table table5 = new global::Reqnroll.Table(new string[] {
+                global::Reqnroll.Table table6 = new global::Reqnroll.Table(new string[] {
                             "Name may not be blank"});
-                table5.AddRow(new string[] {
+                table6.AddRow(new string[] {
                             "Email may not be blank"});
-                table5.AddRow(new string[] {
+                table6.AddRow(new string[] {
                             "Phone may not be blank"});
-                table5.AddRow(new string[] {
+                table6.AddRow(new string[] {
                             "Subject may not be blank"});
-                table5.AddRow(new string[] {
+                table6.AddRow(new string[] {
                             "Message may not be blank"});
 #line 21
-    await testRunner.ThenAsync("the contact errors include:", ((string)(null)), table5, "Then ");
+    await testRunner.ThenAsync("the contact errors include:", ((string)(null)), table6, "Then ");
 #line hidden
             }
             await this.ScenarioCleanupAsync();

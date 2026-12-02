@@ -149,20 +149,20 @@ namespace HotelTests.Features
 #line 16
     await testRunner.WhenAsync("I click Reserve Now", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-                global::Reqnroll.Table table2 = new global::Reqnroll.Table(new string[] {
+                global::Reqnroll.Table table3 = new global::Reqnroll.Table(new string[] {
                             "first name",
                             "Jane"});
-                table2.AddRow(new string[] {
+                table3.AddRow(new string[] {
                             "last name",
                             "Doe"});
-                table2.AddRow(new string[] {
+                table3.AddRow(new string[] {
                             "e-mail",
                             "jane.doe@example.com"});
-                table2.AddRow(new string[] {
+                table3.AddRow(new string[] {
                             "phone",
                             "01234567890"});
 #line 17
-    await testRunner.AndAsync("I enter the guest details:", ((string)(null)), table2, "And ");
+    await testRunner.AndAsync("I enter the guest details:", ((string)(null)), table3, "And ");
 #line hidden
 #line 22
     await testRunner.AndAsync("I confirm the reservation", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
@@ -203,12 +203,12 @@ namespace HotelTests.Features
 #line 28
     await testRunner.AndAsync("I confirm the reservation", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-                global::Reqnroll.Table table3 = new global::Reqnroll.Table(new string[] {
+                global::Reqnroll.Table table4 = new global::Reqnroll.Table(new string[] {
                             "Firstname should not be blank"});
-                table3.AddRow(new string[] {
+                table4.AddRow(new string[] {
                             "Lastname should not be blank"});
 #line 29
-    await testRunner.ThenAsync("the booking errors include:", ((string)(null)), table3, "Then ");
+    await testRunner.ThenAsync("the booking errors include:", ((string)(null)), table4, "Then ");
 #line hidden
             }
             await this.ScenarioCleanupAsync();

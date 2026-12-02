@@ -24,14 +24,16 @@ jobs:
       - name: Install Playwright browsers
         run: pwsh bin/Release/net8.0/playwright.ps1 install --with-deps chromium
 
-      - name: Run NUnit suite
+      - name: Run NUnit suite (Claude online when the ANTHROPIC_API_KEY secret is set, offline otherwise)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: dotnet test -c Release --no-build --logger trx --results-directory TestResults
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-dotnet-results
+          name: ai-assisted-playwright-dotnet-results
           path: |
             TestResults
             bin/Release/net8.0/test-artifacts

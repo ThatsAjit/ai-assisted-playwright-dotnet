@@ -5,7 +5,8 @@ namespace HotelTests.Support;
 
 /// <summary>
 /// One browser per test run, one fresh browser context per scenario.
-/// Records a Playwright trace and keeps it, plus a screenshot, when the scenario fails.
+/// Records a Playwright trace and keeps it, plus a screenshot and an AI failure triage, when the scenario
+/// fails. Every scenario's output carries the self-healing log (if any locator was healed) and the AI usage line.
 /// </summary>
 [Binding]
 public sealed class Hooks
@@ -52,6 +53,7 @@ public sealed class Hooks
     [BeforeScenario]
     public async Task OpenContextAsync()
     {
+        SelfHealingLocators.Reset();
         _context = await _browser!.NewContextAsync(new()
         {
             BaseURL = TestConfig.BaseUrl,
@@ -94,6 +96,18 @@ public sealed class Hooks
         var failed = _scenario.TestError is not null;
         var safeName = string.Concat(_scenario.ScenarioInfo.Title.Split(Path.GetInvalidFileNameChars()));
 
+        var heals = SelfHealingLocators.ScenarioEvents;
+        if (heals.Count > 0)
+        {
+            var log = "Self-healed locators in this scenario:" + Environment.NewLine
+                      + string.Join(Environment.NewLine, heals.Select(e => "- " + e.Describe()));
+            TestContext.Out.WriteLine(log);
+            var logPath = Path.Combine(ArtifactsDir, "ai", $"{safeName}.heals.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            await File.WriteAllTextAsync(logPath, log);
+            TestContext.AddTestAttachment(logPath, "Self-healing log");
+        }
+
         if (TestConfig.TraceMode != "off")
         {
             var keep = TestConfig.TraceMode == "on" || failed;
@@ -108,9 +122,17 @@ public sealed class Hooks
             var shot = Path.Combine(ArtifactsDir, "screenshots", $"{safeName}.png");
             Directory.CreateDirectory(Path.GetDirectoryName(shot)!);
             await _state.Page.ScreenshotAsync(new() { Path = shot, FullPage = true });
-            NUnit.Framework.TestContext.AddTestAttachment(shot);
+            TestContext.AddTestAttachment(shot);
+
+            var triage = await FailureTriage.DiagnoseAsync(_scenario.ScenarioInfo.Title, _scenario.TestError!.ToString(), _state.Page);
+            TestContext.Out.WriteLine(triage);
+            var triagePath = Path.Combine(ArtifactsDir, "ai", $"{safeName}.triage.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(triagePath)!);
+            await File.WriteAllTextAsync(triagePath, triage);
+            TestContext.AddTestAttachment(triagePath, "Failure triage");
         }
 
+        TestContext.Out.WriteLine(AiAssistant.UsageSummary());
         await _context.CloseAsync();
     }
 }

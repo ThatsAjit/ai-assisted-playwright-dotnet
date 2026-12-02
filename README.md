@@ -1,95 +1,95 @@
-# Hotel Reservation UI Automation (Playwright + C#, Reqnroll BDD)
+# AI-Assisted Automation Framework (Playwright + C#, Reqnroll BDD, Claude)
 
-Playwright / Reqnroll / NUnit framework on .NET 8 for the public Restful Booker Platform demo, the
-"Shady Meadows B&B" hotel booking site:
-[automationintesting.online](https://automationintesting.online/). Covers the room listing, the
-room booking page (calendar, price summary, guest details, confirmation, validation), the contact
-form and the admin area (login, room list, creating a room, logout).
+[![UI tests](https://github.com/ThatsAjit/ai-assisted-playwright-dotnet/actions/workflows/ui-tests.yml/badge.svg)](https://github.com/ThatsAjit/ai-assisted-playwright-dotnet/actions/workflows/ui-tests.yml)
 
-The admin account (admin / password) is the platform's published demo login and is kept in
-`appsettings.json` (`DemoUsername`, `DemoPassword`, overridable by `DEMO_USERNAME` /
-`DEMO_PASSWORD`). It is not a secret.
+The [reservation-playwright-dotnet](https://github.com/ThatsAjit/reservation-playwright-dotnet) framework
+(Playwright, Reqnroll, NUnit, .NET 8, Page Object Model, Restful Booker hotel demo) extended with an AI
+layer built on the official Anthropic C# SDK. The existing page objects, steps and features are
+unchanged; the AI layer sits underneath them.
 
-Scenarios are written in Gherkin under `Features/`. Step definitions drive Page Objects, and a
-per-scenario `ScenarioState` (Reqnroll context injection) carries state, including the stay dates
-chosen for the booking. Reqnroll is the open-source successor of SpecFlow with the same bindings and
-project model. One browser is launched per test run and every scenario gets its own context.
+| Capability | What it does | Offline fallback (no API key) |
+|---|---|---|
+| **Self-healing locators** | When a page-object selector matches nothing, the framework sends the element's *intent* ("Book now link of a room card"), the broken selector and a trimmed DOM to Claude, gets a replacement CSS/XPath back as JSON, verifies it on the page, caches it for the run and writes it to `test-artifacts/ai/heals.json` for review. Every heal is attached to the test as a file and printed in its output. | Conventional candidates built from the intent: exact visible text, `aria-label` / `placeholder` / `title`, form controls by label text, partial `id` / `name` / `data-testid` from the broken selector. |
+| **Failure triage** | On a failed scenario the error, URL, visible page text and a DOM excerpt go to Claude, which writes a short Markdown diagnosis (summary, likely cause, evidence, suggested fix, defect vs test vs environment), attached next to the screenshot and trace. | A structured summary of the same facts. |
+| **Scenario drafting** | `ScenarioDrafter` (an Explicit NUnit test) turns a plain-English requirement into a `.feature` file that uses **only the step definitions that already exist** (it scans the Steps folder). Drafts land in `Features/drafts/` tagged `@draft`. | Not available: the drafter reports that it needs a key. |
 
-A matching Selenium + Java (Cucumber BDD) framework lives in the separate `reservation-selenium-java` repository.
+Every scenario's output also carries one line of Claude usage (calls, input/output tokens), or a note
+that the run was offline.
 
-Notes:
+## Scenarios (15)
 
-- The demo is shared and resets regularly; other people create rooms and bookings at the same time.
-  Scenarios therefore book the first listed room for a stay 120 to 270 days ahead (the offset moves
-  with the clock), create rooms with a unique number, and never assume particular room names.
-- Admin Logout sends the administrator to the public front page, not back to the login form.
-
-## Features and scenarios (12)
+The 12 scenarios of the base framework (rooms, booking, contact, admin) plus:
 
 | Feature (tag) | Scenario |
 |---|---|
-| rooms (`@rooms`) | The home page lists rooms with a nightly price and a booking link |
-| rooms | The Book now link carries check-in and check-out dates |
-| booking (`@booking`) | The booking page shows the room, the calendar and the price summary |
-| booking | Reserving with guest details confirms the booking for the chosen dates |
-| booking | Reserving without guest details shows validation errors |
-| booking | Cancelling the reservation form returns to the calendar |
-| contact (`@contact`) | Submitting the contact form thanks the sender |
-| contact | Submitting an empty contact form shows validation errors |
-| admin (`@admin`) | Admin login opens the rooms administration |
-| admin | Admin login with a wrong password stays on the login page |
-| admin | Creating a room adds it to the list |
-| admin | Logging out returns to the front page |
+| ai-assisted (`@ai`) | A Book now link whose locator no longer matches is healed and the booking opens |
+| ai-assisted | Two broken contact-form locators are healed or served from cache and the form still validates |
+| ai-assisted | A healed locator is cached and reused instead of being healed again |
+
+The `@ai` scenarios drive `HomePage` through three selectors that are broken on purpose
+(`a.btn-book-now-legacy`, `#contact-name-legacy`, `button#contact-submit-legacy`) and assert on the
+heal log: what was healed, by whom (Claude when online, heuristic when offline), and that a healed
+selector is served from the run cache afterwards. NUnit runs scenarios alphabetically, so the cache
+assertions do not depend on order.
 
 ## Running
 
-Requirements: .NET 8 SDK (or newer) and PowerShell 7 for the browser install.
+Requirements: .NET 8 SDK; Playwright browsers (`pwsh bin/Debug/net8.0/playwright.ps1 install chromium` after the first build).
 
 ```powershell
-dotnet build
+dotnet build; dotnet test
 ```
+
+With Claude (set the key in the environment, never in a file):
 
 ```powershell
-pwsh bin/Debug/net8.0/playwright.ps1 install chromium
+$env:ANTHROPIC_API_KEY = "<your key>"; dotnet test --filter "TestCategory=ai"
 ```
+
+Draft a scenario from a requirement (needs the key):
 
 ```powershell
-dotnet test
+$env:ANTHROPIC_API_KEY = "<your key>"; $env:AI_REQUIREMENT = "A guest books the first room for 3 nights and sees the confirmation"
+dotnet test --filter "FullyQualifiedName~ScenarioDrafter"
 ```
 
-Run one feature by tag (Reqnroll maps tags to NUnit categories):
-
-```powershell
-dotnet test --filter "TestCategory=booking"
-```
-
-| Setting | Env var | Default (appsettings.json) |
+| Setting | Env var | Default |
 |---|---|---|
-| Browser | `BROWSER` | `chromium` (`firefox`, `webkit`, or a channel such as `chrome`, `msedge`) |
-| Headless | `HEADLESS` | `true` |
-| Base URL | `BASE_URL` | `https://automationintesting.online` |
-| Admin account | `DEMO_USERNAME` / `DEMO_PASSWORD` | the published admin login |
-| Traces | `PW_TRACE` | `retain-on-failure` (`on`, `off`) |
+| AI on/off | `AI_ENABLED` | on (still offline without `ANTHROPIC_API_KEY`) |
+| Model | `AI_MODEL` | `claude-opus-5-5` |
+| DOM size sent | `AI_DOM_MAX_CHARS` | `20000` |
+| Browser / headless / base URL / timeouts / trace | as in the base framework (`appsettings.json`, `BASE_URL`, `BROWSER`, `HEADLESS`, `PW_TRACE`) | chromium / true / automationintesting.online |
 
-Artifacts land next to the test assembly: `bin/Debug/net8.0/test-artifacts/traces/*.zip`
-(open with `pwsh bin/Debug/net8.0/playwright.ps1 show-trace <file>`) and
-`bin/Debug/net8.0/test-artifacts/screenshots/`.
+Artifacts under `bin/<config>/net8.0/test-artifacts/`: `ai/heals.json` (every healed selector of the
+run), `ai/<scenario>.heals.txt` and `ai/<scenario>.triage.md` (attached to the test results), plus the
+base framework's screenshots and traces on failure.
 
 ## Continuous integration
 
-`.github/workflows/ui-tests.yml` builds, installs Chromium and runs the scenarios headless for every push and pull request to `main`, then uploads results and traces.
+`.github/workflows/ui-tests.yml` builds, installs Chromium and runs the suite on every push. It passes
+the `ANTHROPIC_API_KEY` repository secret to the run when one is configured and runs offline
+otherwise, so the build is green either way; the `test-artifacts` folder is uploaded with the results.
+
+## Design notes
+
+- `AiAssistant` is the only class that talks to the API (one system + user prompt, text back). Any
+  API error returns null and the caller falls back, so the suite never fails *because of* the AI.
+- `SelfHealingLocators.FindAsync(page, selector, intent)` is called from page-object methods that opt
+  in per selector. The original selector is always tried first, and a cached replacement is dropped
+  if the original starts matching again.
+- A healed selector is a maintenance signal, not a fix: review `heals.json` and update the page object.
+- Only the trimmed page DOM, the intent and the error text are sent to the model.
 
 ## Layout
 
 ```
-HotelTests.csproj
-appsettings.json
-reqnroll.json
-GlobalUsings.cs
-Features/                  rooms, booking, contact, admin
-Steps/                     GuestSteps, AdminSteps
-Support/Hooks.cs           browser per run, context per scenario, trace + screenshot on failure
-Support/ScenarioState.cs   state shared between steps (pages, stay dates, new room), table helpers
-Support/TestConfig.cs      settings with env overrides
-Pages/                     BasePage, HomePage, BookingPage, AdminPage
+HotelTests.csproj                Playwright, Reqnroll.NUnit, NUnit, Anthropic
+Support/AiAssistant.cs           Anthropic SDK wrapper, online/offline switch, usage summary
+Support/SelfHealingLocators.cs   heal with Claude or heuristics, run cache, heals.json; DomSnapshot
+Support/FailureTriage.cs         Markdown diagnosis of a failed scenario
+Support/ScenarioDrafter.cs       requirement -> .feature using existing steps (Explicit NUnit test)
+Support/Hooks.cs                 browser lifecycle, heal log, screenshot + trace + triage on failure
+Pages/HomePage.cs                gains three legacy-selector methods that go through the healer
+Steps/AiSteps.cs                 steps for the @ai feature
+Features/                        rooms, booking, contact, admin, ai-assisted; drafts/ for generated features
 ```
