@@ -106,6 +106,7 @@ public sealed class Hooks
             Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
             await File.WriteAllTextAsync(logPath, log);
             TestContext.AddTestAttachment(logPath, "Self-healing log");
+            HealReport.Write();
         }
 
         if (TestConfig.TraceMode != "off")

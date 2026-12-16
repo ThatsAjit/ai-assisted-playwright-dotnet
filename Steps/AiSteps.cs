@@ -1,4 +1,5 @@
 using HotelTests.Support;
+using NUnit.Framework;
 using Reqnroll;
 
 namespace HotelTests.Steps;
@@ -53,5 +54,26 @@ public sealed class AiSteps
                 ?? throw new AssertionException("No heal recorded for intent: " + intent);
         Assert.That(e.Source, Is.EqualTo(AiAssistant.IsOnline ? "claude" : "heuristic"), e.Describe());
         Assert.That(e.Healed, Is.Not.EqualTo(e.Original), "Healed locator differs from the original");
+    }
+
+    [When("the heal report is written")]
+    public void WhenTheHealReportIsWritten() => _state.HealReportPath = HealReport.Write();
+
+    [Then("the heal report file exists")]
+    public void ThenTheHealReportFileExists() =>
+        Assert.That(File.Exists(_state.HealReportPath), Is.True, "Report at " + _state.HealReportPath);
+
+    [Then("the heal report counts at least {int} healed selector(s)")]
+    public void ThenTheHealReportCountsAtLeastHealedSelectors(int min)
+    {
+        var report = File.ReadAllText(_state.HealReportPath!);
+        Assert.That(HealReport.HealedCount(report), Is.GreaterThanOrEqualTo(min), "Healed count in:\n" + report);
+    }
+
+    [Then("the heal report suggests replacing {string}")]
+    public void ThenTheHealReportSuggestsReplacing(string original)
+    {
+        var report = File.ReadAllText(_state.HealReportPath!);
+        Assert.That(report, Does.Contain($"- Replace `{original}` with `"), "Fix suggestion for " + original);
     }
 }

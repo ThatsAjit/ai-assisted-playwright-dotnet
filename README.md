@@ -11,12 +11,13 @@ unchanged; the AI layer sits underneath them.
 |---|---|---|
 | **Self-healing locators** | When a page-object selector matches nothing, the framework sends the element's *intent* ("Book now link of a room card"), the broken selector and a trimmed DOM to Claude, gets a replacement CSS/XPath back as JSON, verifies it on the page, caches it for the run and writes it to `test-artifacts/ai/heals.json` for review. Every heal is attached to the test as a file and printed in its output. | Conventional candidates built from the intent: exact visible text, `aria-label` / `placeholder` / `title`, form controls by label text, partial `id` / `name` / `data-testid` from the broken selector. |
 | **Failure triage** | On a failed scenario the error, URL, visible page text and a DOM excerpt go to Claude, which writes a short Markdown diagnosis (summary, likely cause, evidence, suggested fix, defect vs test vs environment), attached next to the screenshot and trace. | A structured summary of the same facts. |
+| **Heal report** | After any scenario that healed something, and on demand from a step, `HealReport` renders the whole run's heals as Markdown in `test-artifacts/ai/heals.md`: a summary (how many, by Claude vs heuristic, AI usage), one table row per heal with intent, original, replacement and reason, and a "suggested page-object fixes" list naming each selector to replace. | Same report; every row is marked `heuristic`. |
 | **Scenario drafting** | `ScenarioDrafter` (an Explicit NUnit test) turns a plain-English requirement into a `.feature` file that uses **only the step definitions that already exist** (it scans the Steps folder). Drafts land in `Features/drafts/` tagged `@draft`. | Not available: the drafter reports that it needs a key. |
 
 Every scenario's output also carries one line of Claude usage (calls, input/output tokens), or a note
 that the run was offline.
 
-## Scenarios (15)
+## Scenarios (16)
 
 The 12 scenarios of the base framework (rooms, booking, contact, admin) plus:
 
@@ -25,12 +26,14 @@ The 12 scenarios of the base framework (rooms, booking, contact, admin) plus:
 | ai-assisted (`@ai`) | A Book now link whose locator no longer matches is healed and the booking opens |
 | ai-assisted | Two broken contact-form locators are healed or served from cache and the form still validates |
 | ai-assisted | A healed locator is cached and reused instead of being healed again |
+| ai-assisted | The heal report lists every selector healed so far in the run with a fix suggestion |
 
 The `@ai` scenarios drive `HomePage` through three selectors that are broken on purpose
 (`a.btn-book-now-legacy`, `#contact-name-legacy`, `button#contact-submit-legacy`) and assert on the
 heal log: what was healed, by whom (Claude when online, heuristic when offline), and that a healed
 selector is served from the run cache afterwards. NUnit runs scenarios alphabetically, so the cache
-assertions do not depend on order.
+assertions do not depend on order. The heal-report scenario writes the report and checks that it
+counts the heal and names the legacy selector to replace.
 
 ## Running
 
@@ -61,7 +64,7 @@ dotnet test --filter "FullyQualifiedName~ScenarioDrafter"
 | Browser / headless / base URL / timeouts / trace | as in the base framework (`appsettings.json`, `BASE_URL`, `BROWSER`, `HEADLESS`, `PW_TRACE`) | chromium / true / automationintesting.online |
 
 Artifacts under `bin/<config>/net8.0/test-artifacts/`: `ai/heals.json` (every healed selector of the
-run), `ai/<scenario>.heals.txt` and `ai/<scenario>.triage.md` (attached to the test results), plus the
+run), `ai/heals.md` (the same heals as a readable report with fix suggestions), `ai/<scenario>.heals.txt` and `ai/<scenario>.triage.md` (attached to the test results), plus the
 base framework's screenshots and traces on failure.
 
 ## Continuous integration
@@ -86,6 +89,7 @@ otherwise, so the build is green either way; the `test-artifacts` folder is uplo
 HotelTests.csproj                Playwright, Reqnroll.NUnit, NUnit, Anthropic
 Support/AiAssistant.cs           Anthropic SDK wrapper, online/offline switch, usage summary
 Support/SelfHealingLocators.cs   heal with Claude or heuristics, run cache, heals.json; DomSnapshot
+Support/HealReport.cs            Markdown report of the run's heals with fix suggestions (heals.md)
 Support/FailureTriage.cs         Markdown diagnosis of a failed scenario
 Support/ScenarioDrafter.cs       requirement -> .feature using existing steps (Explicit NUnit test)
 Support/Hooks.cs                 browser lifecycle, heal log, screenshot + trace + triage on failure

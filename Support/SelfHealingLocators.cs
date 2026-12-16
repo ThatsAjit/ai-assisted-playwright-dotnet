@@ -24,11 +24,18 @@ public static class SelfHealingLocators
 
     private static readonly Dictionary<string, string> Cache = new();
     private static readonly List<HealEvent> Events = new();
+    private static readonly List<HealEvent> RunEvents = new();
     private static readonly object Gate = new();
     public static int DomMaxChars => int.TryParse(Environment.GetEnvironmentVariable("AI_DOM_MAX_CHARS"), out var n) ? n : 20000;
     public static string CachePath => Path.Combine(AppContext.BaseDirectory, "test-artifacts", "ai", "heals.json");
 
     public static IReadOnlyList<HealEvent> ScenarioEvents { get { lock (Gate) { return Events.ToList(); } } }
+
+    /// <summary>Every heal event of the whole run, in order, across all scenarios.</summary>
+    public static IReadOnlyList<HealEvent> AllRunEvents { get { lock (Gate) { return RunEvents.ToList(); } } }
+
+    /// <summary>A snapshot of the run cache: original selector -> healed selector.</summary>
+    public static IReadOnlyDictionary<string, string> CacheSnapshot { get { lock (Gate) { return new Dictionary<string, string>(Cache); } } }
 
     public static void Reset() { lock (Gate) { Events.Clear(); } }
 
@@ -157,6 +164,7 @@ public static class SelfHealingLocators
         {
             Cache[original] = healed;
             Events.Add(e);
+            RunEvents.Add(e);
         }
         TestContext.Progress.WriteLine("Healed locator " + e.Describe());
         Persist();

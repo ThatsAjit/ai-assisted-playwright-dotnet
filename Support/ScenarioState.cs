@@ -20,6 +20,7 @@ public class ScenarioState
 
     /// <summary>Messages from every JS alert raised during the scenario, most recent last.</summary>
     public List<string> Alerts { get; } = new();
+    public string? HealReportPath { get; set; }
 
     public HomePage RequireHome() => Home ?? throw new InvalidOperationException("The hotel site has not been opened in this scenario.");
     public BookingPage RequireBooking() => Booking ?? throw new InvalidOperationException("No booking page is open.");

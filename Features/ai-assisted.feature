@@ -27,3 +27,10 @@ Feature: AI-assisted execution
     And I fill the contact name "Jane Doe" through the legacy locator
     Then at most 1 locator was healed in this scenario
     And the heal cache holds a replacement for "#contact-name-legacy"
+
+  Scenario: The heal report lists every selector healed so far in the run with a fix suggestion
+    When I fill the contact name "Jane Doe" through the legacy locator
+    And the heal report is written
+    Then the heal report file exists
+    And the heal report counts at least 1 healed selector
+    And the heal report suggests replacing "#contact-name-legacy"
