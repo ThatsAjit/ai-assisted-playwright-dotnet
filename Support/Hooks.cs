@@ -54,6 +54,7 @@ public sealed class Hooks
     public async Task OpenContextAsync()
     {
         SelfHealingLocators.Reset();
+        SelfHealingLocators.ResetReview();
         _context = await _browser!.NewContextAsync(new()
         {
             BaseURL = TestConfig.BaseUrl,
@@ -83,6 +84,14 @@ public sealed class Hooks
             await dialog.AcceptAsync();
         };
         _state.Page = page;
+    }
+
+    /// <summary>The confidence scenarios heal on purpose; forgetting their replacements keeps every other scenario independent of them.</summary>
+    [AfterScenario("confidence", Order = 0)]
+    public void ForgetHeals()
+    {
+        SelfHealingLocators.Forget();
+        SelfHealingLocators.ResetReview();
     }
 
     [AfterScenario]

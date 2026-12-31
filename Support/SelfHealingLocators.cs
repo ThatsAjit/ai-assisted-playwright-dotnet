@@ -17,9 +17,67 @@ namespace HotelTests.Support;
 /// </summary>
 public static class SelfHealingLocators
 {
-    public sealed record HealEvent(string Intent, string Original, string Healed, string Source, string Reason)
+    public sealed record HealEvent(string Intent, string Original, string Healed, string Source, string Reason, int Confidence, int Matches)
     {
-        public string Describe() => $"[{Source}] \"{Intent}\": {Original}  ->  {Healed} ({Reason})";
+        /// <summary>high (75 and above), medium (50 to 74) or low (below 50).</summary>
+        public string Label => LabelFor(Confidence);
+
+        public string Describe() => $"[{Source}] \"{Intent}\": {Original}  ->  {Healed} ({Reason}) confidence {Confidence} ({Label}), {Matches} match(es)";
+    }
+
+    /// <summary>
+    /// Thrown in strict mode when the best replacement scores below the required confidence: the heal is not used.
+    /// It is not a PlaywrightException on purpose, so it is never mistaken for a selector that failed to parse.
+    /// </summary>
+    public sealed class HealRejectedException : Exception
+    {
+        public HealRejectedException(string message) : base(message)
+        {
+        }
+    }
+
+    private static int? _minConfidenceOverride;
+    private static bool? _strictOverride;
+
+    public static string LabelFor(int confidence) => confidence >= 75 ? "high" : confidence >= 50 ? "medium" : "low";
+
+    /// <summary>Heals scoring below this are listed for review (and refused in strict mode). Environment: AI_HEAL_MIN_CONFIDENCE, default 50.</summary>
+    public static int MinConfidence =>
+        _minConfidenceOverride ?? (int.TryParse(Environment.GetEnvironmentVariable("AI_HEAL_MIN_CONFIDENCE"), out var n) ? n : 50);
+
+    /// <summary>True when a heal below <see cref="MinConfidence"/> fails the step instead of being used. Environment: AI_HEAL_STRICT, default false.</summary>
+    public static bool Strict =>
+        _strictOverride ?? (bool.TryParse(Environment.GetEnvironmentVariable("AI_HEAL_STRICT"), out var b) && b);
+
+    /// <summary>Overrides the review threshold and strict mode until <see cref="ResetReview"/>.</summary>
+    public static void Review(int minConfidence, bool strict)
+    {
+        _minConfidenceOverride = minConfidence;
+        _strictOverride = strict;
+    }
+
+    public static void ResetReview()
+    {
+        _minConfidenceOverride = null;
+        _strictOverride = null;
+    }
+
+    /// <summary>Forgets every cached replacement, so the next use of a broken selector heals again.</summary>
+    public static void Forget() { lock (Gate) { Cache.Clear(); } }
+
+    /// <summary>The run's heals that scored below the review threshold.</summary>
+    public static IReadOnlyList<HealEvent> NeedingReview => AllRunEvents.Where(e => e.Confidence < MinConfidence).ToList();
+
+    /// <summary>
+    /// How sure a replacement is. Claude's verified proposal starts at 90; a heuristic candidate at 85 when it matched
+    /// an exact text, label or attribute, 60 when it matched part of the visible text and 45 when it only shares a
+    /// word with the broken selector. A replacement that matches more than one element is ambiguous: it is capped at
+    /// 70 and loses another 10.
+    /// </summary>
+    public static int ConfidenceOf(string source, string candidate, int matches)
+    {
+        var baseScore = source == "claude" ? 90 : candidate.Contains("[id*=") ? 45 : candidate.Contains(":has-text(") ? 60 : 85;
+        return matches > 1 ? Math.Min(baseScore, 70) - 10 : baseScore;
     }
 
     private static readonly Dictionary<string, string> Cache = new();
@@ -78,17 +136,19 @@ public static class SelfHealingLocators
         }
         foreach (var candidate in HeuristicCandidates(selector, intent))
         {
+            int matches;
             try
             {
-                if (await page.Locator(candidate).CountAsync() > 0)
-                {
-                    Record(selector, candidate, intent, "heuristic", "matched a conventional locator built from the intent");
-                    return candidate;
-                }
+                matches = await page.Locator(candidate).CountAsync();
             }
             catch (PlaywrightException)
             {
-                // invalid candidate for this page, try the next
+                continue; // invalid candidate for this page, try the next
+            }
+            if (matches > 0)
+            {
+                Record(selector, candidate, intent, "heuristic", "matched a conventional locator built from the intent", matches);
+                return candidate;
             }
         }
         throw new PlaywrightException($"No element for \"{intent}\" (selector {selector}) and no healed locator matched either.");
@@ -115,9 +175,10 @@ public static class SelfHealingLocators
             using var doc = JsonDocument.Parse(AiAssistant.Unfence(reply));
             var candidate = doc.RootElement.GetProperty("selector").GetString() ?? "";
             var reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() ?? "" : "";
-            if (candidate.Length > 0 && await page.Locator(candidate).CountAsync() > 0)
+            var matches = candidate.Length > 0 ? await page.Locator(candidate).CountAsync() : 0;
+            if (matches > 0)
             {
-                Record(selector, candidate, intent, "claude", reason);
+                Record(selector, candidate, intent, "claude", reason, matches);
                 return candidate;
             }
             TestContext.Progress.WriteLine($"Claude proposed {candidate} for \"{intent}\" but it matches nothing");
@@ -157,9 +218,15 @@ public static class SelfHealingLocators
         }
     }
 
-    private static void Record(string original, string healed, string intent, string source, string reason)
+    private static void Record(string original, string healed, string intent, string source, string reason, int matches)
     {
-        var e = new HealEvent(intent, original, healed, source, reason);
+        var confidence = ConfidenceOf(source, healed, matches);
+        if (Strict && confidence < MinConfidence)
+        {
+            throw new HealRejectedException($"Healed selector for \"{intent}\" scored {confidence}, below the required confidence {MinConfidence}: "
+                                            + $"{original} -> {healed}. Strict mode is on, so the heal was not used.");
+        }
+        var e = new HealEvent(intent, original, healed, source, reason, confidence, matches);
         lock (Gate)
         {
             Cache[original] = healed;

@@ -29,6 +29,9 @@ public static class HealReport
         md.Append("\n\n## Summary\n\n");
         md.Append($"- Selectors healed in this run: {events.Count} (Claude: {byClaude}, heuristic: {byHeuristic})\n");
         md.Append($"- Replacements cached for the run: {cache.Count}\n");
+        var review = SelfHealingLocators.NeedingReview;
+        md.Append($"- Heals needing review (confidence below {SelfHealingLocators.MinConfidence}): {review.Count}\n");
+        md.Append("- Strict mode: ").Append(SelfHealingLocators.Strict ? "on (a heal below the threshold fails the step)" : "off (a heal below the threshold is used and listed for review)").Append('\n');
         md.Append("- ").Append(AiAssistant.UsageSummary()).Append("\n\n");
 
         md.Append("## Healed selectors\n\n");
@@ -38,12 +41,27 @@ public static class HealReport
         }
         else
         {
-            md.Append("| # | Intent | Original selector | Healed selector | Decided by | Reason |\n");
-            md.Append("|---|---|---|---|---|---|\n");
+            md.Append("| # | Intent | Original selector | Healed selector | Decided by | Confidence | Matches | Reason |\n");
+            md.Append("|---|---|---|---|---|---|---|---|\n");
             var n = 0;
             foreach (var e in events)
             {
-                md.Append($"| {++n} | {Cell(e.Intent)} | `{Cell(e.Original)}` | `{Cell(e.Healed)}` | {e.Source} | {Cell(e.Reason)} |\n");
+                md.Append($"| {++n} | {Cell(e.Intent)} | `{Cell(e.Original)}` | `{Cell(e.Healed)}` | {e.Source} | {e.Confidence} ({e.Label}) | {e.Matches} | {Cell(e.Reason)} |\n");
+            }
+            md.Append('\n');
+        }
+
+        md.Append("## Needs review\n\n");
+        if (review.Count == 0)
+        {
+            md.Append("Every heal scored at or above the threshold.\n\n");
+        }
+        else
+        {
+            md.Append("These heals scored below the threshold. Check that the replacement is the element the intent describes:\n\n");
+            foreach (var e in review)
+            {
+                md.Append($"- `{Cell(e.Original)}` -> `{Cell(e.Healed)}` scored {e.Confidence} ({e.Label}), {e.Matches} match(es): {Cell(e.Reason)}\n");
             }
             md.Append('\n');
         }
